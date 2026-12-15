@@ -26,17 +26,33 @@ jobs:
 
       - name: Fetch catalog html if missing
         env:
+          MIRROR_URL: https://filebin.net/zoecat1797/index.html
           SOURCE_URL: https://aka.doubaocdn.com/s/LXG7GzLpTN
+          EXPECTED_MD5: eee73ab20cdc831f4b6a654cdf476e9c
         run: |
           if [ -s index.html ]; then
             echo "index.html already in repo: $(wc -c < index.html) bytes"
-          else
-            curl -fsSL --retry 3 --retry-delay 2 "$SOURCE_URL" -o index.html
-            echo "downloaded: $(wc -c < index.html) bytes"
-            test -s index.html
+            exit 0
           fi
+          for url in "$MIRROR_URL" "$SOURCE_URL"; do
+            echo "--- trying $url"
+            if curl -fsSL --connect-timeout 20 --max-time 300 --retry 2 "$url" -o /tmp/catalog.html; then
+              got=$(md5sum /tmp/catalog.html | cut -d' ' -f1)
+              if [ "$got" = "$EXPECTED_MD5" ]; then
+                mv /tmp/catalog.html index.html
+                echo "ok: $(wc -c < index.html) bytes from $url"
+                exit 0
+              fi
+              echo "md5 mismatch from $url: $got"
+            else
+              echo "curl failed for $url (exit $?)"
+            fi
+          done
+          echo "all sources failed"
+          exit 1
 
       - name: Vendor index.html into the repo
+        continue-on-error: true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
