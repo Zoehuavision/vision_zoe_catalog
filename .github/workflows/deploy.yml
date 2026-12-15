@@ -1,4 +1,4 @@
-name: Deploy catalog to Pages
+name: Sync catalog page
 
 on:
   push:
@@ -7,78 +7,39 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: sync-catalog
+  cancel-in-progress: true
 
 jobs:
-  deploy:
+  sync:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Fetch catalog html if missing
+      - name: Refresh index.html when the mirror has a newer build
         env:
-          MIRROR_URL: https://filebin.net/zoecat1797/index.html
-          SOURCE_URL: https://aka.doubaocdn.com/s/LXG7GzLpTN
-          EXPECTED_MD5: eee73ab20cdc831f4b6a654cdf476e9c
+          MIRROR_URL: https://filebin.net/zoecat140241/index.html
+          EXPECTED_MD5: 6918f6782d4c61735e594b791868bc25
         run: |
-          if [ -s index.html ]; then
-            echo "index.html already in repo: $(wc -c < index.html) bytes"
+          current=""
+          if [ -s index.html ]; then current=$(md5sum index.html | cut -d' ' -f1); fi
+          echo "current: $current"
+          if [ "$current" = "$EXPECTED_MD5" ]; then
+            echo "index.html already up to date"
             exit 0
           fi
-          for url in "$MIRROR_URL" "$SOURCE_URL"; do
-            echo "--- trying $url"
-            if curl -fsSL --connect-timeout 20 --max-time 300 --retry 2 "$url" -o /tmp/catalog.html; then
-              got=$(md5sum /tmp/catalog.html | cut -d' ' -f1)
-              if [ "$got" = "$EXPECTED_MD5" ]; then
-                mv /tmp/catalog.html index.html
-                echo "ok: $(wc -c < index.html) bytes from $url"
-                exit 0
-              fi
-              echo "md5 mismatch from $url: $got"
-            else
-              echo "curl failed for $url (exit $?)"
-            fi
-          done
-          echo "all sources failed"
-          exit 1
-
-      - name: Vendor index.html into the repo
-        continue-on-error: true
-        run: |
+          curl -fsSL --connect-timeout 20 --max-time 300 --retry 2 "$MIRROR_URL" -o /tmp/index.html
+          got=$(md5sum /tmp/index.html | cut -d' ' -f1)
+          if [ "$got" != "$EXPECTED_MD5" ]; then
+            echo "md5 mismatch: $got"
+            exit 1
+          fi
+          mv /tmp/index.html index.html
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -n "$(git status --porcelain -- index.html)" ]; then
-            git add index.html
-            git commit -m "chore: vendor Sensors Catalog 2026 html"
-            git push
-          else
-            echo "index.html unchanged"
-          fi
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
-      - name: Stage site
-        run: |
-          mkdir -p _site
-          cp index.html _site/index.html
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          git add index.html
+          git commit -m "chore: update catalog page build"
+          git push
