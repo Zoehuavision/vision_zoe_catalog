@@ -21,8 +21,8 @@ jobs:
 
       - name: Refresh index.html when the mirror has a newer build
         env:
-          MIRROR_URL: https://filebin.net/zoecat140241/index.html
-          EXPECTED_MD5: 6918f6782d4c61735e594b791868bc25
+          MIRROR_URL: https://filebin.net/zoecat12191902/index.html
+          EXPECTED_MD5: 330ae911704d2261061b67bffdbdf69e
         run: |
           current=""
           if [ -s index.html ]; then current=$(md5sum index.html | cut -d' ' -f1); fi
